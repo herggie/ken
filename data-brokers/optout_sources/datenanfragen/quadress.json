@@ -1,0 +1,20 @@
+{
+    "slug": "quadress",
+    "relevant-countries": [
+        "de"
+    ],
+    "categories": [
+        "addresses"
+    ],
+    "name": "QUADRESS GmbH",
+    "address": "Sophie-Opel-Str. 17\n44803 Bochum\nDeutschland",
+    "phone": "+49 2203 8984444",
+    "email": "dsb.quadress@zb-datenschutz.de",
+    "web": "http://www.quadress.de/",
+    "sources": [
+        "http://www.quadress.de/datenschutz",
+        "http://www.quadress.de/impressum"
+    ],
+    "suggested-transport-medium": "email",
+    "quality": "verified"
+}

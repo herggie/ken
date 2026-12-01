@@ -1,0 +1,20 @@
+{
+  "first_name": "Jane",
+  "middle_name": "",
+  "last_name": "Doe",
+  "other_names": ["Jane Q Doe", "Jane Smith"],
+  "date_of_birth": "1980-01-31",
+  "phone": "555-555-0100",
+  "email": "optouts-alias@example.com",
+  "street": "123 Main St",
+  "city": "Springfield",
+  "state": "IL",
+  "zip": "62701",
+  "country": "United States",
+  "previous_addresses": [
+    {"street": "", "city": "", "state": "", "zip": ""}
+  ],
+  "profile_urls": {
+    "spokeo.com": "https://www.spokeo.com/Jane-Doe/Illinois/Springfield/p123456789"
+  }
+}
