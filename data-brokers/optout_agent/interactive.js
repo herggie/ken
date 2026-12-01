@@ -134,7 +134,7 @@ async function solveTextCaptcha(frame, page, site) {
     const from = path.resolve(HERE, args.from);
     targets = fs.readFileSync(path.join(from, 'results.jsonl'), 'utf8').split('\n').filter(Boolean).map(JSON.parse)
       .filter(r => /needs CAPTCHA/.test(r.status));
-    if (args.only) targets = targets.filter(r => (r.website || '').endsWith(args.only));
+    if (args.only) { const o = String(args.only).split(','); targets = targets.filter(r => o.some(d => (r.website || '').endsWith(d))); }
   }
   log(`${targets.length} CAPTCHA sites, mode=${MODE}`);
   const browser = await chromium.launch({ headless: true });
