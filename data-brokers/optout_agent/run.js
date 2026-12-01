@@ -110,7 +110,7 @@ async function attempt(ctx, row) {
   if (emailOnly.length) {
     md.push('', `## Email-only brokers (${emailOnly.length})`, '', 'These brokers only list a privacy email. Send each one this message from your opt-out alias:', '',
       '> Subject: Request to delete my personal information and opt out of sale', '>',
-      `> I request that you delete all personal information you hold about me and stop selling or sharing it. Name: ${fullName}. Location: ${P.city}, ${stateAbbr}. Email: ${P.email}. Please confirm when this is complete.`, '');
+      `> I request that you delete all personal information you hold about me and stop selling or sharing it. Name: ${fullName}${(P.other_names || []).length ? ' (also known as ' + P.other_names.join(', ') + ')' : ''}. Location: ${P.city}, ${stateAbbr}. Email: ${P.email}. Please confirm when this is complete.`, '');
     for (const r of emailOnly) md.push(`- [ ] ${r.website || r.site_names} — ${r.privacy_email}`);
   }
   fs.writeFileSync(path.join(OUTDIR, 'todo.md'), md.join('\n') + '\n');

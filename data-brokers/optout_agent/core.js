@@ -8,6 +8,7 @@ const stateAbbr = (P.state || '').toUpperCase();
 const stateName = STATES[stateAbbr] || P.state || '';
 const dob = P.date_of_birth ? new Date(P.date_of_birth + 'T12:00:00') : null;
 const fullName = [P.first_name, P.middle_name, P.last_name].filter(Boolean).join(' ');
+const aka = (P.other_names || []).length ? ` (also known as ${P.other_names.join(', ')})` : '';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // value for a field descriptor (lowercased "hay" of label/name/id/placeholder/autocomplete)
@@ -55,7 +56,7 @@ function valueFor(hay, type, ac) {
   if (/country/.test(h)) return { v: P.country || 'United States', country: true };
   if (/address|street|strasse/.test(h)) return { v: P.street };
   if (/comment|message|details|describe|additional|request description|reason/.test(h))
-    return { v: `Please delete my personal information and opt me out of any sale or sharing of it. Name: ${fullName}; ${P.city}, ${stateAbbr}.` };
+    return { v: `Please delete my personal information and opt me out of any sale or sharing of it. Name: ${fullName}${aka}; ${P.city}, ${stateAbbr}.` };
   return { unknown: true };
 }
 
