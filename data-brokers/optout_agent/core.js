@@ -35,14 +35,15 @@ function valueFor(hay, type, ac) {
   if (/(profile|listing|record|report).{0,10}(url|link)|url of|link to (your|the)/.test(h)) return { profileUrl: true };
   if (type === 'email' || /e-?mail/.test(h)) return { v: P.email };
   if (type === 'tel' || /phone|mobile|cell|telephone|tel\b/.test(h)) return { v: P.phone };
-  if (/birth|dob|birthday|geburts/.test(h)) {
+  if (/birth|dob|birthday|geburts/.test(h) || /bday/.test(ac || '')) {
+    // date of birth: returned with dob:true so the caller fills it only when the field is required
     if (!dob) return { skip: true };
-    if (type === 'date') return { v: P.date_of_birth };
-    if (/month|\bmm\b/.test(h)) return { v: String(dob.getMonth() + 1).padStart(2, '0'), month: true };
-    if (/day|\bdd\b/.test(h)) return { v: String(dob.getDate()).padStart(2, '0') };
-    if (/year|yyyy/.test(h)) return { v: String(dob.getFullYear()) };
     const mm = String(dob.getMonth() + 1).padStart(2, '0'), dd = String(dob.getDate()).padStart(2, '0');
-    return { v: `${mm}/${dd}/${dob.getFullYear()}` };
+    if (type === 'date') return { v: P.date_of_birth, dob: true };
+    if (/month|\bmm\b/.test(h)) return { v: mm, month: true, dob: true };
+    if (/day|\bdd\b/.test(h)) return { v: dd, dob: true };
+    if (/year|yyyy/.test(h)) return { v: String(dob.getFullYear()), dob: true };
+    return { v: `${mm}/${dd}/${dob.getFullYear()}`, dob: true };
   }
   if (/company|organi[sz]ation|business name|employer|job title|position|industry|website url|budget|how did you hear|number of employees/.test(h)) return { skip: true, sales: true };
   if (/first.?name|given.?name|fname|vorname|forename/.test(h)) return { v: P.first_name };
@@ -142,6 +143,8 @@ async function fillPage(page, row, shotDir) {
       }
       let m = valueFor(f.own, f.type, f.ac);
       if (m.unknown && f.hay !== f.own) m = valueFor(f.hay, f.type, '');
+      // only give date of birth where the form requires it (required attribute, aria-required or a * label)
+      if (m.dob && !(f.required || /\*/.test(f.own))) continue;
       if (m.profileUrl) {
         const host = Object.keys(P.profile_urls || {}).find(h => (row.website || '').endsWith(h));
         if (host) { await loc.fill(P.profile_urls[host]).catch(() => {}); filled.push('profile_url'); }
