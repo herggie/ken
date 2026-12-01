@@ -6,8 +6,8 @@
 - Documented only by non-government lists (opt-out services, marketplaces, NGO research): 1507
 - Appearing on a currently-live US registry list (CA current or TX live): 654
 - Raw registry rows processed: 10199
-- Brokers (company groups) with an opt-out / privacy-rights link: 1259; with a link or privacy email: 1494
-- Distinct broker websites: 2752; with the site's own opt-out link: 1347; rows with any link or privacy email: 1718 of 3149 (see out/optout_links.csv)
+- Brokers (company groups) with an opt-out / privacy-rights link: 2000; with a link or privacy email: 2081
+- Distinct broker websites: 2752; with the site's own opt-out link: 2152; rows with any link or privacy email: 2307 of 3149 (see out/optout_links.csv)
 - Distinct registered legal-entity names (before merging corporate siblings that share a website): 3511
 
 ## Brokers per jurisdiction (deduplicated; a broker can appear in several)
