@@ -292,6 +292,7 @@ async function classify(page, shotPath) {
   if (shotPath) await page.screenshot({ path: shotPath, fullPage: true }).catch(() => {});
   if (/thank(s| you) for (subscribing|signing up|your interest)|you.?re (now )?subscribed|successfully subscribed|welcome aboard/i.test(after))
     return 'WRONG FORM: subscription/sign-up confirmation - check screenshot';
+  if (/please (complete|solve|verify) the (re)?captcha|captcha (is )?required|captcha (failed|invalid)/i.test(after)) return 'needs CAPTCHA (appeared on submit)';
   if (NEEDS_EMAIL.test(after)) return 'submitted - confirm via email link';
   if (/please (select|fill|complete|enter|check)|is required|required field|field is required|invalid|couldn.?t complete|verification (failed|couldn)/i.test(after) && !/thank you|has been (received|submitted)/i.test(after))
     return 'not submitted: form showed an error - check screenshot';
