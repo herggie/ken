@@ -225,7 +225,7 @@ def merge(recs):
     return list(clusters.values())
 
 US_STATES = ("California", "Texas", "Vermont", "Oregon")
-GOV_CATEGORY = re.compile(r"PPC|registr|licen|government|official|designat|regulator|authority|publication certificate|utgivningsbevis", re.I)
+GOV_CATEGORY = re.compile(r"PPC|registr|licen|government|official|designat|regulator|authority|operator|MyData|publication certificate|utgivningsbevis", re.I)
 
 def state_of(rec):
     """Jurisdiction label: US state registry, else the row's country, else 'Unknown'."""
