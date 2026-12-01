@@ -76,7 +76,7 @@ async function recaptchaChallenges(page, site, isDone) {
     if (/^skip$/i.test(ans)) return 'skipped';
     const nums = (ans.match(/\d+/g) || []).map(Number);
     const tiles = await bframe.$$('td.rc-imageselect-tile');
-    for (const n of nums) if (tiles[n - 1]) { await tiles[n - 1].click(); await sleep(400); }
+    for (const n of nums) if (tiles[n - 1]) { await tiles[n - 1].click({ timeout: 4000, force: true }).catch(() => tiles[n - 1].evaluate(e => e.click()).catch(() => {})); await sleep(400); }
     if (/click verify once there are none left/i.test(desc) && nums.length) continue;  // new tiles fade in
     await bframe.click('#recaptcha-verify-button').catch(() => {});
   }
@@ -110,7 +110,7 @@ async function solveHcaptcha(page, site) {
     const ans = await ask('hcaptcha-tiles', site, `${desc} — reply with tile numbers, "none", or "skip".`, shot);
     if (/^skip$/i.test(ans)) return 'skipped';
     const tiles = await ch.$$('.task-image, .task');
-    for (const n of (ans.match(/\d+/g) || []).map(Number)) if (tiles[n - 1]) { await tiles[n - 1].click(); await sleep(300); }
+    for (const n of (ans.match(/\d+/g) || []).map(Number)) if (tiles[n - 1]) { await tiles[n - 1].click({ timeout: 4000, force: true }).catch(() => tiles[n - 1].evaluate(e => e.click()).catch(() => {})); await sleep(300); }
     await ch.click('.button-submit').catch(() => {});
   }
   return (await cb.$('[aria-checked="true"]')) ? 'solved' : 'failed';
