@@ -55,6 +55,7 @@ function valueFor(hay, type, ac) {
   if (/city|town|ort\b/.test(h)) return { v: P.city };
   if (/state|province|region/.test(h)) return { v: stateAbbr, state: true };
   if (/country/.test(h)) return { v: P.country || 'United States', country: true };
+  if (/existing relationship|relationship (to|with) (us|our company|[a-z]+ analytics)/.test(h) && type !== 'email') return { v: 'No' };
   if (/comment|message|details|describe|additional info|request description|reason/.test(h) && type !== 'email')
     return { v: `Please delete my personal information and opt me out of any sale or sharing of it. Name: ${fullName}${aka}; ${P.city}, ${stateAbbr}.` };
   if (/address|street|strasse/.test(h)) return { v: P.street };
@@ -65,7 +66,7 @@ const CAPTCHA_SEL = 'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[s
 const PRIVACY_PAGE = /privacy|opt.?out|do not sell|don.?t sell|delet|remov|suppress|ccpa|cpra|consumer (rights|request)|data (subject|request)|your privacy choices/i;
 const WANT_OPTION = /delet|remov|opt.?out|do not (sell|share|use)|don.?t (sell|share|use)|suppress|erase|limit/i;
 const AVOID_OPTION = /access|know|copy|correct|portab|update|authori[sz]ed agent|newsletter|subscribe|marketing emails/i;
-const SUCCESS = /thank|received|submitted|success|we.?ll (process|review)|request (has been|was) (sent|submitted|received)|confirm(ation)? (email|link)|check your (e-?mail|inbox)|verify your e-?mail/i;
+const SUCCESS = /thank|received|recorded your request|request is recorded|submitted|success|we.?ll (process|review)|request (has been|was) (sent|submitted|received)|confirm(ation)? (email|link)|check your (e-?mail|inbox)|verify your e-?mail/i;
 const NEEDS_EMAIL = /check your (e-?mail|inbox)|verify your e-?mail|confirmation (email|link)|click the link/i;
 const INDUSTRY = /aboutads\.info|networkadvertising\.org|youradchoices|youronlinechoices/i;
 
@@ -86,7 +87,12 @@ async function fillPage(page, row, shotDir) {
     // use the frame with the most visible controls
     const collect = fr => fr.$$eval('input, select, textarea', els => els.map((e, i) => {
       const st = getComputedStyle(e); const r = e.getBoundingClientRect();
-      const visible = st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      let visible = st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      // custom-styled radios/checkboxes hide the input; count them if their label is visible
+      if (!visible && /^(radio|checkbox)$/.test(e.type)) {
+        const l = (e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`)) || e.closest('label');
+        if (l) { const lr = l.getBoundingClientRect(); visible = lr.width > 0 && lr.height > 0 && getComputedStyle(l).visibility !== 'hidden'; }
+      }
       let label = '';
       if (e.id) { const l = document.querySelector(`label[for="${CSS.escape(e.id)}"]`); if (l) label = l.innerText; }
       if (!label) { const l = e.closest('label'); if (l) label = l.innerText; }
@@ -178,7 +184,7 @@ async function fillPage(page, row, shotDir) {
         if (/california resident|reside in california|resident of california/.test(f.hay) && stateAbbr !== 'CA') continue;
         if (/newsletter|subscribe|marketing|offers|promotion/.test(f.hay)) continue;
         const want = WANT_OPTION.test(f.hay) && !AVOID_OPTION.test(f.hay);
-        const self = /myself|i am the consumer|self|own behalf|the data subject/.test(f.hay) && !/agent/.test(f.hay);
+        const self = /myself|i am the consumer|self|own behalf|the data subject|i am the person whose/.test(f.hay) && !/agent/.test(f.hay);
         const attest = f.type === 'checkbox' && /certify|declare|affirm|attest|i confirm|i agree|i acknowledge|under penalty|accept the terms|i understand/.test(f.hay);
         const residentOfMyState = stateName && new RegExp(`resident of ${stateName}|${stateName} resident`, 'i').test(f.hay);
         if (want || self || attest || residentOfMyState) {
