@@ -148,6 +148,17 @@ async function solveTextCaptcha(frame, page, site) {
         ? (await page.goto(t.optout_url, { waitUntil: 'domcontentloaded', timeout: 30000 }), await sleep(2000), { ok: true, frame: page.mainFrame() })
         : await core.fillPage(page, t, DIR);
       if (!fill.ok) { r.status = 'not filled: ' + fill.status; results.push(r); log(t.website, r.status); continue; }
+      // Cloudflare Turnstile can't complete from this cloud (its challenge server is unreachable
+      // through the network proxy), so don't submit: hand the site back for doing by hand.
+      const turnstile = await page.locator('.cf-turnstile, iframe[src*="challenges.cloudflare.com"], script[src*="challenges.cloudflare.com"]').count()
+        + await fill.frame.locator('.cf-turnstile, iframe[src*="challenges.cloudflare.com"]').count().catch(() => 0);
+      if (turnstile && !args['captcha-test']) {
+        r.status = 'needs by-hand: Cloudflare Turnstile (cannot complete from the cloud)';
+        results.push(r); log(t.website, '=>', r.status);
+        fs.appendFileSync(path.join(DIR, 'results.jsonl'), JSON.stringify(r) + '\n');
+        await page.close().catch(() => {});
+        continue;
+      }
       let outcome = await solveRecaptcha(page, t.website);
       if (outcome === 'none') outcome = await solveHcaptcha(page, t.website);
       if (outcome === 'none') outcome = await solveTextCaptcha(fill.frame, page, t.website);

@@ -212,7 +212,7 @@ async function clickSubmit(frame) {
   const btn = frame.locator('[data-oa-submit="1"]').first();
   await btn.scrollIntoViewIfNeeded().catch(() => {});
   try { await btn.click({ timeout: 8000 }); }
-  catch { await btn.evaluate(e => e.click()); }   // covered by a sticky header etc.
+  catch { await btn.evaluate(e => e.click(), null, { timeout: 5000 }).catch(() => {}); }   // covered by a sticky header etc.
   return true;
 }
 
