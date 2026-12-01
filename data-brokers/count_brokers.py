@@ -135,7 +135,9 @@ def records_from_table(rows, source):
         return []
     header = rows[hi]
     di = find_col(header, r"doing business|dba")
-    wi = find_col(header, r"website|url", (r"opt|privacy|rights|additional|deletion|delete|how"))
+    wi = find_col(header, r"website|url", (r"opt|privacy|rights|additional|deletion|delete|how|source"))
+    ci = find_col(header, r"^country$")
+    ki = find_col(header, r"^category$")
     out = []
     for r in rows[hi + 1:]:
         if ni >= len(r) or not r[ni].strip():
@@ -145,6 +147,8 @@ def records_from_table(rows, source):
             "name": r[ni].strip(),
             "dba": r[di].strip() if di is not None and di < len(r) else "",
             "website": r[wi].strip() if wi is not None and wi < len(r) else "",
+            "country": r[ci].strip() if ci is not None and ci < len(r) else "",
+            "category": r[ki].strip() if ki is not None and ki < len(r) else "",
         })
     return out
 
@@ -220,11 +224,20 @@ def merge(recs):
         clusters[dsu.find(i)].append(recs[i])
     return list(clusters.values())
 
-def state_of(src):
-    for s in ("California", "Texas", "Vermont", "Oregon"):
-        if s in src:
-            return s
-    return "Other"
+US_STATES = ("California", "Texas", "Vermont", "Oregon")
+GOV_CATEGORY = re.compile(r"PPC|registr|licen|government|official|designat|regulator|authority|publication certificate|utgivningsbevis", re.I)
+
+def state_of(rec):
+    """Jurisdiction label: US state registry, else the row's country, else 'Unknown'."""
+    for s in US_STATES:
+        if s in rec["source"]:
+            return "US-" + s
+    return (rec.get("country") or "Unknown").strip() or "Unknown"
+
+def is_official(rec):
+    if any(s in rec["source"] for s in US_STATES):
+        return True
+    return bool(GOV_CATEGORY.search(rec.get("category", "")))
 
 # ---------------------------------------------------------------- main
 def main():
@@ -238,10 +251,12 @@ def main():
     for c in clusters:
         names = Counter(r["name"] for r in c)
         doms = sorted({norm_domain(r["website"]) for r in c} - {""})
-        states = sorted({state_of(r["source"]) for r in c})
+        states = sorted({state_of(r) for r in c})
+        official = any(is_official(r) for r in c)
         live = any(("live" in r["source"] or "current" in r["source"]) for r in c)
         rows.append({"name": names.most_common(1)[0][0], "domains": "; ".join(doms),
                      "states": "; ".join(states), "on_live_registry": "yes" if live else "no",
+                     "on_government_list": "yes" if official else "no",
                      "n_records": len(c), "all_names": " | ".join(sorted(names)),
                      "sources": " | ".join(sorted({r["source"] for r in c}))})
     rows.sort(key=lambda r: r["name"].lower())
@@ -256,18 +271,21 @@ def main():
             per_state[s] += 1
     nstates = Counter(len(r["states"].split("; ")) for r in rows)
     live_n = sum(r["on_live_registry"] == "yes" for r in rows)
+    gov_n = sum(r["on_government_list"] == "yes" for r in rows)
     biggest = sorted(rows, key=lambda r: -r["n_records"])[:10]
 
     rep = [f"# Registered data broker count — {date.today()}", "",
-           f"**Distinct data brokers found across all government registries: {len(rows)}**", "",
-           f"- Appearing on a currently-live registry list (CA current or TX live): {live_n}",
+           f"**Distinct data brokers documented by name, worldwide: {len(rows)}**", "",
+           f"- On at least one government registry/official list: {gov_n}",
+           f"- Documented only by non-government lists (opt-out services, marketplaces, NGO research): {len(rows) - gov_n}",
+           f"- Appearing on a currently-live US registry list (CA current or TX live): {live_n}",
            f"- Raw registry rows processed: {len(recs)}",
            f"- Distinct registered legal-entity names (before merging corporate siblings that share a website): "
            f"{len({norm_name(r['name']) for r in recs if norm_name(r['name'])})}", "",
-           "## Brokers per state registry (deduplicated)", ""]
+           "## Brokers per jurisdiction (deduplicated; a broker can appear in several)", ""]
     rep += [f"- {s}: {n}" for s, n in per_state.most_common()]
-    rep += ["", "## Number of state registries each broker appears in", ""]
-    rep += [f"- {k} state(s): {v}" for k, v in sorted(nstates.items())]
+    rep += ["", "## Number of jurisdictions each broker appears in", ""]
+    rep += [f"- {k} jurisdiction(s): {v}" for k, v in sorted(nstates.items())]
     rep += ["", "## Raw rows per source", ""]
     rep += [f"- {s}: {n}" for s, n in sorted(per_source.items())]
     rep += ["", "## Fetch status", ""] + [f"- {k}: {v}" for k, v in status.items()]

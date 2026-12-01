@@ -1,24 +1,26 @@
 # Registered data broker count — 2026-12-01
 
-**Distinct data brokers found across all government registries: 1376**
+**Distinct data brokers documented by name, worldwide: 1376**
 
-- Appearing on a currently-live registry list (CA current or TX live): 1041
+- On at least one government registry/official list: 1376
+- Documented only by non-government lists (opt-out services, marketplaces, NGO research): 0
+- Appearing on a currently-live US registry list (CA current or TX live): 1041
 - Raw registry rows processed: 6049
 - Distinct registered legal-entity names (before merging corporate siblings that share a website): 1614
 
-## Brokers per state registry (deduplicated)
+## Brokers per jurisdiction (deduplicated; a broker can appear in several)
 
-- California: 822
-- Texas: 678
-- Vermont: 434
-- Oregon: 271
+- US-California: 822
+- US-Texas: 678
+- US-Vermont: 434
+- US-Oregon: 271
 
-## Number of state registries each broker appears in
+## Number of jurisdictions each broker appears in
 
-- 1 state(s): 963
-- 2 state(s): 145
-- 3 state(s): 120
-- 4 state(s): 148
+- 1 jurisdiction(s): 963
+- 2 jurisdiction(s): 145
+- 3 jurisdiction(s): 120
+- 4 jurisdiction(s): 148
 
 ## Raw rows per source
 
