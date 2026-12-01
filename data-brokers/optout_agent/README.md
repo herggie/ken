@@ -45,3 +45,22 @@ Live runs skip any page already submitted in an earlier live run, so re-running 
 | needs profile URL | find your listing on the site first |
 | needs review | a required field wasn't understood (listed in `detail`) |
 | no form / skipped / blocked / error | nothing was submitted |
+
+## CAPTCHAs, solved by you
+
+`interactive.js` re-opens every page a run marked "needs CAPTCHA", fills the form, opens the
+challenge, and writes a numbered screenshot plus `pending.json` to `runs/interactive/`. Claude
+sends you the image. You reply, and the answer goes into `runs/interactive/answer.txt`:
+
+- tile numbers, e.g. `2 5 7`: clicks those tiles (multi-round challenges come back with new images)
+- `none`: no tiles match; presses the challenge's Verify/Skip button
+- typed characters: for text-image CAPTCHAs
+- `skip`: gives up on that broker and moves on
+
+```
+node interactive.js --profile profile.json --from runs/<a dry or live run> [--mode dry]
+```
+
+Image challenges expire after about 2 minutes. Invisible CAPTCHAs (reCAPTCHA v3, most
+Cloudflare Turnstile checks) show nothing to solve; when those reject the browser, the site
+stays on the by-hand list.
