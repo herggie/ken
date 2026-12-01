@@ -192,19 +192,44 @@ async function fillPage(page, row, shotDir) {
 }
 
 // Click the form's submit button and classify the result page.
-async function submit(page, frame, shotPath) {
-    const btn = frame.locator('button[type=submit], input[type=submit], button:has-text("Submit"), button:has-text("Send"), button:has-text("Request"), button:has-text("Opt Out"), button:has-text("Delete"), button:has-text("Remove")').first();
-    if (!(await btn.count())) return 'needs review: no submit button found';
-    await btn.click({ timeout: 5000 });
-    await page.waitForTimeout(6000);
-    const after = (await page.innerText('body').catch(() => '')).slice(0, 20000);
-    if (shotPath) await page.screenshot({ path: shotPath, fullPage: true }).catch(() => {});
-    if (await page.locator(CAPTCHA_SEL).count() > 0 && !SUCCESS.test(after)) return 'needs CAPTCHA (appeared on submit)';
-    
-    if (NEEDS_EMAIL.test(after)) return 'submitted - confirm via email link';
-    
-    if (SUCCESS.test(after)) return 'submitted';
-    return 'submitted? (no confirmation message seen - check screenshot)';
+// Find the visible, enabled submit button of the form that was filled, scroll to it and click.
+async function clickSubmit(frame) {
+  const found = await frame.evaluate(() => {
+    const vis = e => { const st = getComputedStyle(e), r = e.getBoundingClientRect(); return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0 && !e.disabled; };
+    const TXT = /submit|send|request|opt.?out|delete|remove|continue|confirm/i;
+    const filled = [...document.querySelectorAll('[data-oa]')].filter(e => e.value);
+    const forms = new Map();
+    for (const f of filled) { const fm = f.closest('form') || document.body; forms.set(fm, (forms.get(fm) || 0) + 1); }
+    const best = [...forms.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] || document.body;
+    const cands = [...best.querySelectorAll('button, input[type=submit], [role=button]')].filter(vis);
+    const label = e => (e.innerText || e.value || e.getAttribute('aria-label') || '');
+    const score = e => (e.type === 'submit' ? 2 : 0) + (TXT.test(label(e)) ? 3 : 0) - (/search|cancel|back|reset|close|menu|sign in|log in/i.test(label(e)) ? 10 : 0);
+    const pick = cands.sort((x, y) => score(y) - score(x))[0];
+    if (!pick || score(pick) < 2) return false;
+    pick.setAttribute('data-oa-submit', '1'); return true;
+  }).catch(() => false);
+  if (!found) return false;
+  const btn = frame.locator('[data-oa-submit="1"]').first();
+  await btn.scrollIntoViewIfNeeded().catch(() => {});
+  try { await btn.click({ timeout: 8000 }); }
+  catch { await btn.evaluate(e => e.click()); }   // covered by a sticky header etc.
+  return true;
 }
 
-module.exports = { fillPage, submit, parseCSV: null, P, INDUSTRY };
+// Classify the page after submitting.
+async function classify(page, shotPath) {
+  const after = (await page.innerText('body').catch(() => '')).slice(0, 20000);
+  if (shotPath) await page.screenshot({ path: shotPath, fullPage: true }).catch(() => {});
+  if (NEEDS_EMAIL.test(after)) return 'submitted - confirm via email link';
+  if (SUCCESS.test(after)) return 'submitted';
+  if (await page.locator(CAPTCHA_SEL).count() > 0) return 'needs CAPTCHA (appeared on submit)';
+  return 'submitted? (no confirmation message seen - check screenshot)';
+}
+
+async function submit(page, frame, shotPath) {
+  if (!(await clickSubmit(frame))) return 'needs review: no submit button found';
+  await page.waitForTimeout(6000);
+  return classify(page, shotPath);
+}
+
+module.exports = { SUCCESS, fillPage, submit, clickSubmit, classify, parseCSV: null, P, INDUSTRY };

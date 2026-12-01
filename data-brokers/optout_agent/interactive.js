@@ -57,16 +57,17 @@ async function numberedShot(frame, page, tileSel, frameElHandle, name) {
   return file;
 }
 
-async function solveRecaptcha(page, site) {
-  const anchor = page.frames().find(f => /recaptcha\/(api2|enterprise)\/anchor/.test(f.url()));
-  if (!anchor) return 'none';
-  await anchor.click('#recaptcha-anchor', { timeout: 8000 }).catch(() => {});
-  for (let round = 0; round < 8; round++) {
+// One or more rounds of the image challenge (bframe). Returns when the challenge closes,
+// the person skips, or Google refuses. Used for both checkbox and invisible reCAPTCHA.
+async function recaptchaChallenges(page, site, isDone) {
+  let quiet = 0;
+  for (let round = 0; round < 12; round++) {
     await sleep(2500);
-    if (await anchor.$('.recaptcha-checkbox-checked')) return 'solved';
+    if (await isDone()) return 'solved';
     const bframeEl = await page.$('iframe[src*="recaptcha"][src*="bframe"]');
     const bframe = page.frames().find(f => /recaptcha\/(api2|enterprise)\/bframe/.test(f.url()));
-    if (!bframe || !bframeEl || !(await bframeEl.isVisible())) continue;
+    if (!bframe || !bframeEl || !(await bframeEl.isVisible())) { if (++quiet >= 3) return 'no challenge shown'; continue; }
+    quiet = 0;
     const blocked = await bframe.$eval('body', b => /try again later|automated queries/i.test(b.innerText)).catch(() => false);
     if (blocked) return 'refused (Google blocked this browser)';
     const desc = await bframe.$eval('.rc-imageselect-desc-wrapper, .rc-imageselect-instructions', e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => '');
@@ -76,11 +77,19 @@ async function solveRecaptcha(page, site) {
     const nums = (ans.match(/\d+/g) || []).map(Number);
     const tiles = await bframe.$$('td.rc-imageselect-tile');
     for (const n of nums) if (tiles[n - 1]) { await tiles[n - 1].click(); await sleep(400); }
-    // dynamic challenges replace clicked tiles; ask again until person says none/done
-    if (/click verify once there are none left/i.test(desc) && nums.length) continue;
+    if (/click verify once there are none left/i.test(desc) && nums.length) continue;  // new tiles fade in
     await bframe.click('#recaptcha-verify-button').catch(() => {});
   }
-  return (await anchor.$('.recaptcha-checkbox-checked')) ? 'solved' : 'failed';
+  return (await isDone()) ? 'solved' : 'failed';
+}
+
+async function solveRecaptcha(page, site) {
+  const anchor = page.frames().find(f => /recaptcha\/(api2|enterprise)\/anchor/.test(f.url()));
+  if (!anchor) return 'none';
+  if (/size=invisible/.test(anchor.url())) return 'invisible';
+  await anchor.click('#recaptcha-anchor', { timeout: 8000 }).catch(() => {});
+  const r = await recaptchaChallenges(page, site, async () => !!(await anchor.$('.recaptcha-checkbox-checked')));
+  return r === 'no challenge shown' ? ((await anchor.$('.recaptcha-checkbox-checked')) ? 'solved' : 'failed') : r;
 }
 
 async function solveHcaptcha(page, site) {
@@ -144,7 +153,20 @@ async function solveTextCaptcha(frame, page, site) {
       if (outcome === 'none') outcome = await solveTextCaptcha(fill.frame, page, t.website);
       if (outcome === 'none') outcome = 'no visible challenge (invisible CAPTCHA or Turnstile)';
       r.detail = outcome;
-      if (outcome === 'solved' || outcome.startsWith('no visible')) {
+      if (outcome === 'invisible' && !(MODE === 'dry' || args['captcha-test'])) {
+        // invisible reCAPTCHA: submit; Google may then pop up an image challenge for the person
+        if (!(await core.clickSubmit(fill.frame))) r.status = 'needs review: no submit button found';
+        else {
+          const url0 = page.url();
+          const ch = await recaptchaChallenges(page, t.website, async () => page.url() !== url0 ||
+            core.SUCCESS.test((await page.innerText('body').catch(() => '')).slice(0, 20000)));
+          r.detail = 'invisible reCAPTCHA: ' + ch;
+          if (ch === 'skipped' || ch.startsWith('refused')) r.status = 'captcha ' + ch;
+          else { await sleep(3000); r.status = await core.classify(page, path.join(DIR, `${t.website}-submitted.png`)); }
+        }
+      } else if (outcome === 'invisible') {
+        r.status = 'captcha invisible (dry run, not submitted)';
+      } else if (outcome === 'solved' || outcome.startsWith('no visible')) {
         if (MODE === 'dry' || args['captcha-test']) r.status = 'captcha ' + outcome + ' (dry run, not submitted)';
         else r.status = await core.submit(page, fill.frame, path.join(DIR, `${t.website}-submitted.png`));
       } else r.status = 'captcha ' + outcome;
