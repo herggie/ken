@@ -1,0 +1,28 @@
+{
+    "slug": "toleadoo",
+    "relevant-countries": [
+        "de",
+        "at",
+        "ch"
+    ],
+    "categories": [
+        "ads"
+    ],
+    "name": "toleadoo GmbH",
+    "address": "Am Unisys-Park 1\n65843 Sulzbach/Ts.\nDeutschland",
+    "email": "info@de.toleadoo.com",
+    "web": "https://www.toleadoo.com",
+    "sources": [
+        "https://www.toleadoo.com/sc/todo=cp_toleadoo#data_protection",
+        "https://github.com/datenanfragen/data/issues/54",
+        "https://github.com/datenanfragen/data/pull/3413"
+    ],
+    "required-elements": [
+        {
+            "desc": "Name",
+            "type": "name"
+        }
+    ],
+    "suggested-transport-medium": "email",
+    "quality": "verified"
+}

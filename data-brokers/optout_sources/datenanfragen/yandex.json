@@ -1,0 +1,26 @@
+{
+    "slug": "yandex",
+    "relevant-countries": [
+        "all"
+    ],
+    "categories": [
+        "ads",
+        "entertainment",
+        "social media",
+        "telecommunication"
+    ],
+    "name": "YANDEX LLC",
+    "runs": [
+        "AppMetrica"
+    ],
+    "address": "5 Chilia Veche Street\nBuilding TD 17, 36\n061741 Bucharest\nRomania",
+    "email": "gdpr@yandex-team.ru",
+    "webform": "https://yandex.com/support/common/troubleshooting/main.html",
+    "web": "https://yandex.com/",
+    "sources": [
+        "https://yandex.com/legal/confidential/?lang=en",
+        "https://yandex.com/dev/appmetrica/index/",
+        "https://github.com/datenanfragen/data/pull/3453"
+    ],
+    "quality": "verified"
+}

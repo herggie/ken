@@ -22,6 +22,8 @@ from datetime import date
 
 warnings.filterwarnings("ignore")
 import openpyxl
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import optouts
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, "raw")
@@ -128,16 +130,19 @@ def load_table_xlsx(path, sheet=None):
 def records_from_table(rows, source):
     """Generic: locate header row (first row with a 'name' column), then name/dba/website cols."""
     for hi, row in enumerate(rows[:10]):
-        ni = find_col(row, r"name", (r"contact", r"person", r"doing business", r"dba", r"authorized", r"email"))
+        if sum(1 for c in row if (c or "").strip()) < 3:   # skip export metadata lines ("Record Name: ...")
+            continue
+        ni = find_col(row, r"name", (r"contact", r"person", r"doing business", r"dba", r"authorized", r"email", r"record"))
         if ni is not None:
             break
     else:
         return []
     header = rows[hi]
     di = find_col(header, r"doing business|dba")
-    wi = find_col(header, r"website|url", (r"opt|privacy|rights|additional|deletion|delete|how|source"))
+    wi = find_col(header, r"website|url", (r"opt|privacy|rights|additional|deletion|delete|how|source",))
     ci = find_col(header, r"^country$")
     ki = find_col(header, r"^category$")
+    oi = find_col(header, r"opt.?out|exercise|consumer rights")
     out = []
     for r in rows[hi + 1:]:
         if ni >= len(r) or not r[ni].strip():
@@ -149,6 +154,8 @@ def records_from_table(rows, source):
             "website": r[wi].strip() if wi is not None and wi < len(r) else "",
             "country": r[ci].strip() if ci is not None and ci < len(r) else "",
             "category": r[ki].strip() if ki is not None and ki < len(r) else "",
+            "optout_text": r[oi] if oi is not None and oi < len(r) else "",
+            "optout_label": header[oi].replace("\xa0", " ")[:60] if oi is not None else "",
         })
     return out
 
@@ -165,10 +172,13 @@ def load_all():
         rows = load_table_xlsx(p("prc_2025.xlsx"), "Data Brokers")
         h = rows[0]
         ni, si, wi, gi = h.index("Name"), h.index("RegistrySource"), h.index("WebsiteURL"), h.index("GroupUUID_Combined")
+        oi, ai = h.index("OptOutURL"), h.index("AlternateOptOutURLs")
         for r in rows[1:]:
             if r[ni].strip():
                 recs.append({"source": f"PRC 2025: {r[si]}", "name": r[ni].strip(), "dba": "",
-                             "website": r[wi], "prc_group": r[gi]})
+                             "website": r[wi], "prc_group": r[gi],
+                             "optout_text": " ".join(x for x in (r[oi], r[ai]) if x and x != "None"),
+                             "optout_label": "PRC OptOutURL"})
     for f in sorted(glob.glob(os.path.join(HERE, "manual", "*"))):
         if f.endswith(".csv"):
             rows = load_table_csv(f)
@@ -257,6 +267,21 @@ def main():
     clusters = merge(recs)
     os.makedirs(OUT, exist_ok=True)
 
+    # ---- opt-out links: registry fields on each record + matched opt-out lists
+    rec_links = []
+    for c in clusters:
+        ls = []
+        for r in c:
+            t = r.get("optout_text", "")
+            for u in optouts.urls_in(t):
+                ls.append(optouts.link_entry(u, r["source"]))
+            for e in optouts.emails_in(t):
+                ls.append(optouts.link_entry("mailto:" + e, r["source"], "privacy email"))
+        rec_links.append(ls)
+    keysets = [{k for r in c for k in r.get("_keys", [])} for c in clusters]
+    attached = optouts.attach(keysets, rec_links, optouts.load_lists(norm_name, norm_domain))
+    cluster_links = {id(c): l for c, l in zip(clusters, attached)}
+
     rows = []
     for c in clusters:
         names = Counter(r["name"] for r in c)
@@ -264,7 +289,14 @@ def main():
         states = sorted({state_of(r) for r in c})
         official = any(is_official(r) for r in c)
         live = any(("live" in r["source"] or "current" in r["source"]) for r in c)
+        links = cluster_links[id(c)]
+        best = next((e for e in links if not e["url"].startswith("mailto:")), None)
+        email = next((e for e in links if e["url"].startswith("mailto:")), None)
         rows.append({"name": names.most_common(1)[0][0], "domains": "; ".join(doms),
+                     "optout_url": best["url"] if best else "",
+                     "optout_url_source": best["source"] if best else "",
+                     "privacy_email": email["url"][7:] if email else "",
+                     "all_optout_links": " | ".join(e["url"] for e in links[:8]),
                      "states": "; ".join(states), "on_live_registry": "yes" if live else "no",
                      "on_government_list": "yes" if official else "no",
                      "n_records": len(c), "all_names": " | ".join(sorted(names)),
@@ -273,6 +305,41 @@ def main():
     with open(os.path.join(OUT, "brokers.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader(); w.writerows(rows)
+
+    # ---- per-website opt-out table: one row per broker website (each site needs its own opt-out)
+    site_rows = []
+    for c in clusters:
+        links = cluster_links[id(c)]
+        company = Counter(r["name"] for r in c).most_common(1)[0][0]
+        sites = defaultdict(set)
+        for r in c:
+            d = norm_domain(r["website"])
+            if d:
+                sites[d].add(r["name"])
+        if not sites:
+            sites[""] = {company}
+        for d, nms in sorted(sites.items()):
+            own = [e for e in links if d and not e["url"].startswith("mailto:")
+                   and (norm_domain(e["url"]) == d or e.get("for_domain") == d)]
+            other = [e for e in links if not e["url"].startswith("mailto:") and e not in own]
+            mail = [e for e in links if e["url"].startswith("mailto:")]
+            best = (own or other or [None])[0]
+            site_rows.append({
+                "website": d, "site_names": " | ".join(sorted(nms))[:200], "company_group": company,
+                "optout_url": best["url"] if best else "",
+                "optout_link_type": ("this site's own page" if own else "parent company's page") if best else "",
+                "found_via": best["source"] if best else "",
+                "privacy_email": mail[0]["url"][7:] if mail else "",
+                "on_government_list": "yes" if any(is_official(r) for r in c) else "no",
+                "jurisdictions": "; ".join(sorted({state_of(r) for r in c})),
+            })
+    site_rows.sort(key=lambda r: (r["website"] == "", r["website"]))
+    with open(os.path.join(OUT, "optout_links.csv"), "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(site_rows[0].keys()))
+        w.writeheader(); w.writerows(site_rows)
+    n_sites = sum(1 for r in site_rows if r["website"])
+    site_own = sum(1 for r in site_rows if r["website"] and r["optout_link_type"] == "this site's own page")
+    site_any = sum(1 for r in site_rows if r["optout_url"] or r["privacy_email"])
 
     per_source = Counter(r["source"] for r in recs)
     per_state = Counter()
@@ -283,6 +350,8 @@ def main():
     live_n = sum(r["on_live_registry"] == "yes" for r in rows)
     gov_n = sum(r["on_government_list"] == "yes" for r in rows)
     biggest = sorted(rows, key=lambda r: -r["n_records"])[:10]
+    with_url = sum(1 for r in rows if r["optout_url"])
+    with_any = sum(1 for r in rows if r["optout_url"] or r["privacy_email"])
 
     rep = [f"# Registered data broker count — {date.today()}", "",
            f"**Distinct data brokers documented by name, worldwide: {len(rows)}**", "",
@@ -290,6 +359,9 @@ def main():
            f"- Documented only by non-government lists (opt-out services, marketplaces, NGO research): {len(rows) - gov_n}",
            f"- Appearing on a currently-live US registry list (CA current or TX live): {live_n}",
            f"- Raw registry rows processed: {len(recs)}",
+           f"- Brokers (company groups) with an opt-out / privacy-rights link: {with_url}; with a link or privacy email: {with_any}",
+           f"- Distinct broker websites: {n_sites}; with the site's own opt-out link: {site_own}; "
+           f"rows with any link or privacy email: {site_any} of {len(site_rows)} (see out/optout_links.csv)",
            f"- Distinct registered legal-entity names (before merging corporate siblings that share a website): "
            f"{len({norm_name(r['name']) for r in recs if norm_name(r['name'])})}", "",
            "## Brokers per jurisdiction (deduplicated; a broker can appear in several)", ""]
