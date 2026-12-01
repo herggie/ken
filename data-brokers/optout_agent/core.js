@@ -215,7 +215,15 @@ async function fillPage(page, row, shotDir) {
         continue;
       }
       if (m.unknown) { if ((f.required || /\*|\brequired\b/.test(f.own)) && !f.value) unknownRequired.push(f.hay.slice(0, 60)); continue; }
-      if (m.v) { await loc.fill(String(m.v), { timeout: 3000 }).catch(() => {}); filled.push(f.hay.split(' ').slice(0, 3).join(' ').slice(0, 30)); }
+      if (m.v) {
+        let v = String(m.v);
+        // phone fields that cap length or ask for digits: give 10 plain digits, never a cut-off number
+        const ml = await loc.evaluate(e => e.maxLength).catch(() => -1);
+        if (/^[\d\s().+-]{7,}$/.test(v) && (/digits|10 digit/i.test(f.hay) || (ml > 0 && ml < v.length))) v = v.replace(/\D/g, '').slice(-10);
+        if (ml > 0 && ml < v.length) { m.v = null; }
+        else { await loc.fill(v, { timeout: 3000 }).catch(() => {}); }
+      }
+      if (m.v) { filled.push(f.hay.split(' ').slice(0, 3).join(' ').slice(0, 30)); }
     }
     res.filled = filled.join('; ');
     const stillEmpty = await frame.$$eval('input, select, textarea', (els, fi) => els.filter(e => {
