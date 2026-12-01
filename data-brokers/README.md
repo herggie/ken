@@ -30,6 +30,19 @@ siblings on one website count as one broker. For example, TransUnion and Neustar
 transunion.com. Run on PRC's 2025 data alone, this logic gives 746 brokers against
 PRC's published 750.
 
+## Worldwide sources (in `manual/`, merged automatically)
+
+| File | What it holds |
+|---|---|
+| `intl_apac.csv` | Japan PPC opt-out notifier register (348), South Korea MyData licensees (55) |
+| `intl_europe_americas.csv` | EDPB Belgium study, South Africa credit-bureau register, Swedish publication-certificate lookup sites, UK/FR/NL/AT regulator actions, credit bureaus in CA/BR/MX/KE/NG, selected IAB TCF vendors |
+| `intl_optout_lists.csv` | Optery, Incogni, DeleteMe, Kanary, EasyOptOuts, DuckDuckGo, BADBOOL and other opt-out lists, plus Datenanfragen and the Xandr providers list |
+| `intl_marketplaces.csv` | The Trade Desk, Snowflake, AWS Data Exchange, Eyeota and Oracle data providers, DDV (DE) and DMA UK data members, location-data brokers from FTC/EFF/The Markup |
+
+Each `*_notes.md` gives source URLs, inclusion rules, claimed totals and what couldn't be retrieved.
+The report separates brokers on at least one government list from those documented only by
+non-government lists.
+
 ## What the number does and doesn't mean
 
 It is the exact count of data brokers that registered with a US state. It is not the
