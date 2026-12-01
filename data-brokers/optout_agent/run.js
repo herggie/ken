@@ -23,7 +23,8 @@ const stateAbbr = (P.state || '').toUpperCase();
 const TARGETS = args.targets || path.join(HERE, '..', 'out', 'optout_links.csv');
 const CONC = +(args.concurrency || 3);
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-const OUTDIR = path.join(HERE, 'runs', `${STAMP}-${MODE}`);
+// --resume <run dir>: continue an interrupted run, appending to its results
+const OUTDIR = args.resume ? path.resolve(HERE, args.resume) : path.join(HERE, 'runs', `${STAMP}-${MODE}`);
 fs.mkdirSync(path.join(OUTDIR, 'shots'), { recursive: true });
 
 // ------------------------------------------------------------------ helpers
@@ -74,19 +75,23 @@ async function attempt(ctx, row) {
   }
   rows = rows.filter(r => !done.has(r.optout_url));
   if (args.only) { const o = String(args.only).split(','); rows = rows.filter(r => o.some(d => (r.website || '').endsWith(d))); }
+  const prior = args.resume && fs.existsSync(path.join(OUTDIR, 'results.jsonl'))
+    ? fs.readFileSync(path.join(OUTDIR, 'results.jsonl'), 'utf8').split('\n').filter(Boolean).map(JSON.parse) : [];
+  const priorUrls = new Set(prior.map(r => r.optout_url));
+  rows = rows.filter(r => !priorUrls.has(r.optout_url));
   if (args.limit) rows = rows.slice(0, +args.limit);
   console.log(`${MODE} run: ${rows.length} opt-out pages (${done.size} already submitted earlier) -> ${OUTDIR}`);
 
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', viewport: { width: 1280, height: 900 } });
-  const results = []; let i = 0;
-  const jsonl = fs.createWriteStream(path.join(OUTDIR, 'results.jsonl'));
+  const results = [...prior]; let i = 0;
+  const jsonl = fs.createWriteStream(path.join(OUTDIR, 'results.jsonl'), { flags: 'a' });
   await Promise.all(Array.from({ length: CONC }, async () => {
     while (i < rows.length) {
       const r = rows[i++];
       const out = await attempt(ctx, r);
       results.push(out); jsonl.write(JSON.stringify(out) + '\n');
-      console.log(`[${results.length}/${rows.length}] ${r.website}: ${out.status}`);
+      console.log(`[${results.length - prior.length}/${rows.length}] ${r.website}: ${out.status}`);
     }
   }));
   jsonl.end(); await browser.close();
