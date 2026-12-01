@@ -5,9 +5,15 @@ form with your details, and submits it. It runs unattended in a headless browser
 
 ```
 cp profile.example.json profile.json        # fill in your details (never committed)
-node run.js --profile profile.json --mode dry --limit 50    # fill forms + screenshot, submit nothing
-node run.js --profile profile.json --mode live              # submit
+node run.js --profile profile.json --mode dry               # fill forms + screenshot, submit nothing
+# review the "ready" screenshots; list the genuine opt-out forms in approved.txt
+node run.js --profile profile.json --mode live --approved approved.txt   # submit only those
 ```
+
+Live mode refuses to run without `--approved`. A form counts as an opt-out form only if its own
+text or the heading above it marks it as a privacy, opt-out or deletion request. Newsletter,
+sign-up, demo, search and email-only forms are rejected, and a "thanks for subscribing" page is
+reported as a wrong form, never as success.
 
 Each run writes `runs/<time>-<mode>/` (git-ignored, because the screenshots show your details):
 - `results.csv`: one row per opt-out page, with its status, the fields filled and a screenshot path

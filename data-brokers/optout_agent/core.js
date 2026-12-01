@@ -55,9 +55,9 @@ function valueFor(hay, type, ac) {
   if (/city|town|ort\b/.test(h)) return { v: P.city };
   if (/state|province|region/.test(h)) return { v: stateAbbr, state: true };
   if (/country/.test(h)) return { v: P.country || 'United States', country: true };
-  if (/address|street|strasse/.test(h)) return { v: P.street };
-  if (/comment|message|details|describe|additional|request description|reason/.test(h))
+  if (/comment|message|details|describe|additional info|request description|reason/.test(h) && type !== 'email')
     return { v: `Please delete my personal information and opt me out of any sale or sharing of it. Name: ${fullName}${aka}; ${P.city}, ${stateAbbr}.` };
+  if (/address|street|strasse/.test(h)) return { v: P.street };
   return { unknown: true };
 }
 
@@ -94,22 +94,69 @@ async function fillPage(page, row, shotDir) {
       if (!label) { const p = e.closest('div,fieldset,li,p,td'); if (p) ctx = (p.innerText || '').slice(0, 150); }
       e.setAttribute('data-oa', String(i));
       const opts = e.tagName === 'SELECT' ? [...e.options].map(o => o.text) : [];
-      return { i, tag: e.tagName.toLowerCase(), type: (e.type || '').toLowerCase(), visible, required: e.required || e.getAttribute('aria-required') === 'true',
+      return { i, fi: e.form ? [...document.forms].indexOf(e.form) : -1, tag: e.tagName.toLowerCase(), type: (e.type || '').toLowerCase(), visible, required: e.required || e.getAttribute('aria-required') === 'true',
         name: e.name || '',
         ac: (e.getAttribute('autocomplete') || '').toLowerCase(),
         own: [label, e.name, e.id, e.placeholder, e.getAttribute('aria-label')].filter(Boolean).join(' ').toLowerCase().replace(/\s+/g, ' ').slice(0, 300),
         hay: [label, e.name, e.id, e.placeholder, e.getAttribute('aria-label'), ctx].filter(Boolean).join(' ').toLowerCase().replace(/\s+/g, ' ').slice(0, 300), opts, value: e.value };
     })).catch(() => []);
     const usable = f => f.visible && !['hidden', 'submit', 'button', 'image', 'reset', 'file', 'search'].includes(f.type);
-    let frame = page.mainFrame(), vis = [];
+    await page.waitForSelector('form input:visible, input[type=email]:visible, input[type=text]:visible, textarea:visible', { timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    // group visible controls by (frame, form) and judge each form on its OWN text
+    const groups = [];
     for (const fr of page.frames()) {
-      if (/recaptcha|hcaptcha|turnstile|captcha/i.test(fr.url())) continue;
+      if (/recaptcha|hcaptcha|turnstile|captcha|challenges\.cloudflare/i.test(fr.url())) continue;
       const v = (await collect(fr)).filter(usable);
-      if (v.length > vis.length) { vis = v; frame = fr; }
+      const byForm = new Map();
+      for (const f of v) { if (!byForm.has(f.fi)) byForm.set(f.fi, []); byForm.get(f.fi).push(f); }
+      for (const [fi, fields] of byForm) {
+        const ftext = await fr.evaluate(({ fi, ids }) => {
+          let el;
+          if (fi >= 0) el = document.forms[fi];
+          else {   // no <form>: smallest ancestor containing all these controls
+            const els = ids.map(i => document.querySelector(`[data-oa="${i}"]`)).filter(Boolean);
+            el = els[0]; while (el && el.parentElement && !els.every(x => el.contains(x))) el = el.parentElement;
+            for (let k = 0; k < 2 && el && el.parentElement; k++) el = el.parentElement;   // include nearby heading
+          }
+          if (!el) return { own: '', ctx: '' };
+          const btns = [...el.querySelectorAll('button, input[type=submit]')].map(b => b.innerText || b.value || '').join(' ');
+          // context: the nearest heading before the form + the section around it
+          let heading = '';
+          const hs = [...document.querySelectorAll('h1,h2,h3,h4')];
+          for (const h of hs) if (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) heading = h.innerText;
+          let anc = el; for (let k = 0; k < 2 && anc.parentElement && anc.parentElement !== document.body; k++) anc = anc.parentElement;
+          const norm = t => (t || '').replace(/\s+/g, ' ');
+          return { own: norm(el.innerText + ' ' + btns).slice(0, 5000), ctx: norm(heading + ' ' + (anc.innerText || '')).slice(0, 2500) };
+        }, { fi, ids: fields.map(f => f.i) }).catch(() => ({ own: '', ctx: '' }));
+        groups.push({ frame: fr, fi, fields, text: ftext.own, ctx: ftext.ctx });
+      }
+    }
+    const PRIVACY_FORM = /opt.?out|do not (sell|share)|don.?t (sell|share)|delet|remov|suppress|erase|privacy (request|rights|choices)|data (subject|request|access)|consumer (rights|request)|ccpa|cpra|gdpr|personal (information|data) request|your rights/i;
+    const NOT_OPTOUT = /newsletter|subscribe|stay up to date|sign ?up|create (an )?account|get (a|your) demo|book a demo|request a demo|free trial|start (your )?(free )?search|search (public )?records|search now|find (people|anyone|a person)|log ?in|sign ?in|password/i;
+    const judged = groups.map(g => {
+      const nonChoice = g.fields.filter(f => !['checkbox', 'radio'].includes(f.type));
+      const emailOnly = nonChoice.length > 0 && nonChoice.every(f => f.type === 'email' || /e-?mail/.test(f.own));
+      const privacyFrame = g.frame !== page.mainFrame() && /privacy|onetrust|trustarc|transcend|ketch|osano|datagrail|securiti|dsar/i.test(g.frame.url());
+      const looksPrivacy = PRIVACY_FORM.test(g.text) || PRIVACY_FORM.test(g.ctx) || privacyFrame;
+      // newsletter / search / sign-up wording in the form OR its heading/section rejects it,
+      // unless the form itself opens with opt-out wording
+      const bad = (NOT_OPTOUT.test(g.text) || NOT_OPTOUT.test(g.ctx)) && !/opt.?out|delet|do not sell/i.test(g.text.slice(0, 600));
+      return { ...g, ok: looksPrivacy && !bad && !emailOnly && nonChoice.length >= 1, why: bad ? 'newsletter/search/sign-up form' : emailOnly ? 'email-only form' : !looksPrivacy ? 'form text is not a privacy request' : '' };
+    });
+    const good = judged.filter(g => g.ok).sort((a, b) => b.fields.length - a.fields.length);
+    let frame = page.mainFrame(), vis = [], formIndex = -1;
+    if (good.length) { frame = good[0].frame; vis = good[0].fields; formIndex = good[0].fi; }
+    else if (groups.length) {
+      res.status = 'skipped: no opt-out form on page';
+      res.detail = [...new Set(judged.map(g => g.why).filter(Boolean))].join(', ');
+      res.screenshot = await shot('notprivacy'); return { ok: false, res, status: res.status };
     }
     if (!vis.length) {
       const hasEmailHint = /e-?mail us|send (an )?e-?mail|contact us at|@/.test(text) && PRIVACY_PAGE.test(text);
-      res.status = hasEmailHint ? 'no form (email or instructions only)' : 'no form on page';
+      const walled = /captcha error|verify you are human|checking your browser|access denied|are you a robot/i.test(text)
+        || await page.locator('.cf-turnstile, iframe[src*="challenges.cloudflare.com"]').count() > 0;
+      res.status = walled ? 'blocked (bot wall)' : hasEmailHint ? 'no form (email or instructions only)' : 'no form on page';
       res.screenshot = await shot('noform'); return { ok: false, res, status: res.status };
     }
     // privacy context must come from the URL, page title or headings — not just footer text,
@@ -144,7 +191,7 @@ async function fillPage(page, row, shotDir) {
       let m = valueFor(f.own, f.type, f.ac);
       if (m.unknown && f.hay !== f.own) m = valueFor(f.hay, f.type, '');
       // only give date of birth where the form requires it (required attribute, aria-required or a * label)
-      if (m.dob && !(f.required || /\*/.test(f.own))) continue;
+      if (m.dob && !(f.required || /\*|\brequired\b/.test(f.own))) continue;
       if (m.profileUrl) {
         const host = Object.keys(P.profile_urls || {}).find(h => (row.website || '').endsWith(h));
         if (host) { await loc.fill(P.profile_urls[host]).catch(() => {}); filled.push('profile_url'); }
@@ -167,11 +214,12 @@ async function fillPage(page, row, shotDir) {
         else if (f.required) unknownRequired.push(f.hay.slice(0, 60));
         continue;
       }
-      if (m.unknown) { if (f.required && !f.value) unknownRequired.push(f.hay.slice(0, 60)); continue; }
+      if (m.unknown) { if ((f.required || /\*|\brequired\b/.test(f.own)) && !f.value) unknownRequired.push(f.hay.slice(0, 60)); continue; }
       if (m.v) { await loc.fill(String(m.v), { timeout: 3000 }).catch(() => {}); filled.push(f.hay.split(' ').slice(0, 3).join(' ').slice(0, 30)); }
     }
     res.filled = filled.join('; ');
-    const stillEmpty = await frame.$$eval('input, select, textarea', els => els.filter(e => {
+    const stillEmpty = await frame.$$eval('input, select, textarea', (els, fi) => els.filter(e => {
+      if (fi >= 0 && e.form !== document.forms[fi]) return false;
       const st = getComputedStyle(e), r = e.getBoundingClientRect();
       if (st.display === 'none' || st.visibility === 'hidden' || !r.width) return false;
       if (!(e.required || e.getAttribute('aria-required') === 'true')) return false;
@@ -179,11 +227,19 @@ async function fillPage(page, row, shotDir) {
       if (e.type === 'radio') return !document.querySelector(`input[type=radio][name="${CSS.escape(e.name)}"]:checked`);
       if (e.tagName === 'SELECT') return e.selectedIndex <= 0 && !e.value;
       return !e.value;
-    }).map(e => (e.name || e.id || e.placeholder || e.type).slice(0, 40))).catch(() => []);
+    }).map(e => (e.name || e.id || e.placeholder || e.type).slice(0, 40)), formIndex).catch(() => []);
     for (const x of stillEmpty) if (!unknownRequired.includes(x)) unknownRequired.push(x);
     const hasIdentity = filled.length >= 2;
     const captcha = (await page.locator(CAPTCHA_SEL).count()) + (await frame.locator(CAPTCHA_SEL).count().catch(() => 0)) > 0;
     res.screenshot = await shot('filled');
+    const chosen = good.length ? good[0] : null;
+    const tail = chosen ? chosen.text.slice(-40) : '';   // ends with the form's button labels
+    if (chosen && /\b(search|find|look ?up)\b/i.test(tail) && !/submit|send|request|remove|delete|opt.?out/i.test(tail)) {
+      res.status = 'needs your listing: search-first opt-out (find your record, then remove it)'; return { ok: false, res, status: res.status };
+    }
+    if (chosen && /are you (a )?human|what is (one|two|three|four|five|six|seven|eight|nine|\d+)\s*(\+|plus|-|minus)|solve.{0,20}(sum|math)/i.test(chosen.text)) {
+      res.status = 'needs CAPTCHA (form filled, not submitted)'; res.detail = 'math/text question in form'; return { ok: true, captcha: true, res, frame, status: res.status };
+    }
     if (needsProfileUrl) { res.status = 'needs profile URL (search the site for your listing)'; return { ok: false, res, status: res.status }; }
     if (!hasIdentity) { res.status = 'skipped: could not identify the form fields'; return { ok: false, res, status: res.status }; }
     if (unknownRequired.length) { res.status = 'needs review: required fields not understood'; res.detail = unknownRequired.join(' | '); return { ok: false, res, status: res.status }; }
@@ -220,7 +276,11 @@ async function clickSubmit(frame) {
 async function classify(page, shotPath) {
   const after = (await page.innerText('body').catch(() => '')).slice(0, 20000);
   if (shotPath) await page.screenshot({ path: shotPath, fullPage: true }).catch(() => {});
+  if (/thank(s| you) for (subscribing|signing up|your interest)|you.?re (now )?subscribed|successfully subscribed|welcome aboard/i.test(after))
+    return 'WRONG FORM: subscription/sign-up confirmation - check screenshot';
   if (NEEDS_EMAIL.test(after)) return 'submitted - confirm via email link';
+  if (/please (select|fill|complete|enter|check)|is required|required field|field is required|invalid|couldn.?t complete|verification (failed|couldn)/i.test(after) && !/thank you|has been (received|submitted)/i.test(after))
+    return 'not submitted: form showed an error - check screenshot';
   if (SUCCESS.test(after)) return 'submitted';
   if (await page.locator(CAPTCHA_SEL).count() > 0) return 'needs CAPTCHA (appeared on submit)';
   return 'submitted? (no confirmation message seen - check screenshot)';

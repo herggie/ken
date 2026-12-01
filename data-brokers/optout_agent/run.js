@@ -71,9 +71,14 @@ async function attempt(ctx, row) {
   const done = new Set();
   for (const d of fs.existsSync(path.join(HERE, 'runs')) ? fs.readdirSync(path.join(HERE, 'runs')) : []) {
     const f = path.join(HERE, 'runs', d, 'results.jsonl');
-    if (d.endsWith('-live') && fs.existsSync(f)) for (const l of fs.readFileSync(f, 'utf8').split('\n').filter(Boolean)) { const r = JSON.parse(l); if (r.status.startsWith('submitted')) done.add(r.optout_url); }
+    if (d.endsWith('-live') && fs.existsSync(f)) for (const l of fs.readFileSync(f, 'utf8').split('\n').filter(Boolean)) { const r = JSON.parse(l); if (/^submitted( - confirm|$)/.test(r.status) && !args['ignore-done']) done.add(r.optout_url); }
   }
   rows = rows.filter(r => !done.has(r.optout_url));
+  if (MODE === 'live') {
+    if (!args.approved) { console.error('live mode needs --approved <file>: websites reviewed from dry-run screenshots, one per line'); process.exit(2); }
+    const ok = new Set(fs.readFileSync(path.resolve(args.approved), 'utf8').split(/[\s,]+/).filter(Boolean));
+    rows = rows.filter(r => ok.has(r.website));
+  }
   if (args.only) { const o = String(args.only).split(','); rows = rows.filter(r => o.some(d => (r.website || '').endsWith(d))); }
   const prior = args.resume && fs.existsSync(path.join(OUTDIR, 'results.jsonl'))
     ? fs.readFileSync(path.join(OUTDIR, 'results.jsonl'), 'utf8').split('\n').filter(Boolean).map(JSON.parse) : [];
