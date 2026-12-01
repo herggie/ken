@@ -225,14 +225,24 @@ def merge(recs):
     return list(clusters.values())
 
 US_STATES = ("California", "Texas", "Vermont", "Oregon")
-GOV_CATEGORY = re.compile(r"PPC|registr|licen|government|official|designat|regulator|authority|operator|MyData|publication certificate|utgivningsbevis", re.I)
+GOV_CATEGORY = re.compile(r"PPC|registr|licen|government|official|designat|regulator|authority|MyData|publication certificate|utgivningsbevis", re.I)
+
+COUNTRY_CODES = {"ZA": "South Africa", "BE": "Belgium", "SE": "Sweden", "GB": "United Kingdom", "UK": "United Kingdom",
+    "DE": "Germany", "CA": "Canada", "BR": "Brazil", "AT": "Austria", "FR": "France", "MX": "Mexico", "KE": "Kenya",
+    "NG": "Nigeria", "NL": "Netherlands", "US": "United States", "AU": "Australia", "IT": "Italy", "CH": "Switzerland",
+    "ES": "Spain", "IE": "Ireland", "IN": "India", "JP": "Japan", "KR": "South Korea", "NZ": "New Zealand",
+    "DK": "Denmark", "NO": "Norway", "FI": "Finland", "PL": "Poland", "PT": "Portugal", "SG": "Singapore",
+    "USA": "United States", "UNITED STATES OF AMERICA": "United States"}
 
 def state_of(rec):
     """Jurisdiction label: US state registry, else the row's country, else 'Unknown'."""
     for s in US_STATES:
         if s in rec["source"]:
             return "US-" + s
-    return (rec.get("country") or "Unknown").strip() or "Unknown"
+    c = (rec.get("country") or "").strip()
+    if not c or c.lower().startswith("unspecified"):
+        return "Unknown"
+    return COUNTRY_CODES.get(c.upper(), c)
 
 def is_official(rec):
     if any(s in rec["source"] for s in US_STATES):
