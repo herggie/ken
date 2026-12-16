@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # k8s-tunnel.sh — open one SSH tunnel that forwards every NodePort service
-# (plus the Kubernetes API) from the kskubemstr control-plane node to your
-# local machine. Run it in WSL.
+# (plus the Kubernetes API) from the control-plane node to your local
+# machine. Run it in WSL.
 #
-# Everything rides inside the single SSH connection on port 22, so the
-# perimeter firewall / Zscaler only ever sees allowed SSH traffic.
+# Everything rides inside a single SSH connection on port 22.
+#
+#   export KSSH_HOST=<control-plane address>   # required
+#   export KSSH_USER=<ssh user>                # optional, defaults to $USER
 #
 #   ./k8s-tunnel.sh                 # discover NodePorts, forward them all
 #   ./k8s-tunnel.sh -n              # dry run: print the ssh command, don't connect
@@ -16,13 +18,13 @@
 # the normal way.
 #
 # After it's up, browse each service at http://localhost:<nodeport>.
-# Reminder: add "localhost;127.0.0.1" to your browser/OS proxy bypass list
-# so Zscaler doesn't intercept your own forwarded ports.
+# If you use a corporate web proxy, add "localhost;127.0.0.1" to its bypass
+# list so it doesn't intercept your own forwarded ports.
 
 set -uo pipefail
 
-HOST="${KSSH_HOST:-10.157.246.195}"
-USER_NAME="${KSSH_USER:-ken}"
+HOST="${KSSH_HOST:?set KSSH_HOST to the control-plane address}"
+USER_NAME="${KSSH_USER:-${USER:-}}"
 API_LOCAL_PORT="${KSSH_API_PORT:-6443}"   # local port for the kube-apiserver forward
 DRY_RUN=0
 

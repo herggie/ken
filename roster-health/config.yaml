@@ -15,7 +15,7 @@ espn:
 # slot: QB | RB | WR | TE | FLEX | DST | K | BENCH | IR
 # Add player_id_espn to any row to skip fuzzy name matching.
 roster:
-  # Fainting Goat — Ken Shropshire (ESPN league 400979538, team 15)
+  # Team roster (ESPN league/team ids above)
   # Starters: QB/RB/RB/WR/WR/TE/FLEX/FLEX/DST/K
   - { name: "Jayden Daniels",        team: WSH, position: QB,  slot: QB }
   - { name: "Christian McCaffrey",   team: SF,  position: RB,  slot: RB }
